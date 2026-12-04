@@ -1,22 +1,20 @@
-*** Anywhere Cloud Notepad ***
+*** ANYWHERE CLOUD NOTEPAD ***
 
 CONFIGURE ACCESS TO DOCS
-* https://docs-beta.cloudera.com/cloudera-anywhere-cloud/test/index
-* xxxxxxxxx@cloudera.com
-* BadPass@1
+https://docs.cloudera.com/?tab=anywhere-cloud
 
 CONFIGURE STUDENT ID
 student ID: student<XX>
-⚠ WARNING — Use Your Own Student ID. This exercise is written for student 33. Up to 24 students may be onboarding CCF in parallel against the same AWS account, and CCF cloud-credential names, private-repository names, robot-user names, and SSH key names are all globally unique per tenant. Wherever you see student<XX> substitute your own student number (e.g. student07-aws-cred). 
+⚠ WARNING — Use Your Own Student ID.  Wherever you see student<XX> substitute your own student number (e.g. student07-aws-cred). This exercise is written for student 33. Up to 24 students may be onboarding CCF in parallel against the same AWS account, and CCF cloud-credential names, private-repository names, robot-user names, and SSH key names are all globally unique per tenant. 
 
-CONFIGURE IAM USER 
+CONFIGURE IAM USER LABELS
 * student<XX>-iam
 * ccf.cloudera.com/org = eng-ai-prod-enablement-dev
 * ccf.cloudera.com/org-id = 109
 * ccf.cloudera.com/project = student<XX>-awc-console
 * ccf.cloudera.com/managed = false 
 
-CONFIGURE CCFs AWS CREDENTIALS
+CONFIGURE CCFs AWS CREDENTIALS 
 * IAM Access Key: XXXXXXXXXXX 
 * IAM Secret Key: XXXXXXXXXXX
 * AWS region: us-west-2
@@ -35,31 +33,34 @@ CONFIGURE CSK CLUSTER
 * Master: m6i.xlarge
 * Workers: m6i.xlarge
 
+CONFIGURE CONTAINER REGISTRY
+Note: This Paywall License is only valid for 7 days after issue. You will have to 
+source an extended license for future use.
+* Container Registry: container.repository.cloudera.com
+* Paywall License login:  e1181352-7fd0-4f30-8067-0a22932a45dd
+* Paywall Password: dec6f9354e69
+curl -ku "e1181352-7fd0-4f30-8067-0a22932a45dd:dec6f9354e69" \
+https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
+
 CONFIGURE DOCKER PRIVATE REGISTRY
+Note: This connect string is only valid for access to the development platform
 * OCI: oci://docker-private.infra.cloudera.com/cloudera-helm/awc-core/anywhere-cloud
 * Registry: docker-private.infra.cloudera.com
-* Version: 1.1.0-b252
-* User ID: none
-* Password: none
-
-CONFIGURE CONTAINER REGISTRY
-* Container Registry: container.repository.cloudera.com
-* Paywall License login: 32a33f68-5708-49da-bef0-164165815537
-* Paywall  Password: 3ff22842eee5
-* curl -ku "32a33f68-5708-49da-bef0-164165815537:3ff22842eee5” \
-  https://container.repository.cloudera.com/v2/cloudera-helm/awc-core/anywhere-cloud/manifests/1.0.0-b24
-
-CONFIGURE SSH ACCESS
-* User: student<xx>-key
-* Bastion:  XXX.XXX.XXX.XXX 
+* Version: 2.0.0-b.421
+ 
+CONFIGURE CLUSTER IP ADDRESSES 
+* Public IP address: XXX.XXX.XXX.XXX 
 * Master01: XXX.XXX.XXX.XXX 
 * Worker01: XXX.XXX.XXX.XXX 
 * Worker02: XXX.XXX.XXX.XXX 
 * Worker03: XXX.XXX.XXX.XXX 
 
+CONFIGURE REGISTRY
+* oci://container.repository.cloudera.com/cloudera-helm/awc-core/anywhere-cloud
+
 CONFIGURE CATALOG PARAMETERS
-* Interal: docker-private.infra.cloudera.com
-* Default: docker-private.infra.cloudera.com 
+* Interal: container.repository.cloudera.com
+* Default: container.repository.cloudera.com 
 * DNS BaseDomain: a19881.test.cldr.work
 * DNS ClusterDomain: student<XX>.a19881.test.cldr.work
 * externalDns.enabled: true

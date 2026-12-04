@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # set-awc-secrets.sh — master setup script for exercise 05-01-02
-# "Installing Anywhere Cloud Console".
 #
 # Two independent duties:
 #
 #   1. SOURCE the script (no flags) to interactively set and export the
-#      eight shell environment variables that Secrets depends on:
+#      ten shell environment variables that Secrets depends on:
 #
 #          source ./set-awc-secrets.sh
 #
@@ -51,6 +50,18 @@
 # Purpose of each secret (all live in namespace awc-core)
 # =========================================================================
 #
+# --route creates student${N}-route53-creds  [type Opaque, 2 keys]
+#     aws-access-key-id and aws-secret-access-key. Read at
+#     runtime by the external-dns sidecar so it can write DNS
+#     records for console.<your-cluster-domain> into Route 53.
+#     The cluster domain is whatever your CCF admin provisioned
+#     as your per-student Route 53 hosted zone — read it out of
+#     Route 53 with:
+#       aws route53 list-hosted-zones \
+#         --query 'HostedZones[?Config.PrivateZone==`false`].Name' \
+#         --output text
+#     and use that zone name as your dns.baseDomain in 05-01-02.
+#
 # --robot creates awc-taikun-secrets  [type Opaque, 8 keys]
 #     Feeds the running AWC Console the credentials it needs to
 #     authenticate back to the CCF API and read the
@@ -89,18 +100,6 @@
 #     pull-secret name — creating both here means every
 #     image-pull path resolves without a second CCF UI knob.
 #
-# --route creates student${N}-route53-creds  [type Opaque, 2 keys]
-#     aws-access-key-id and aws-secret-access-key. Read at
-#     runtime by the external-dns sidecar so it can write DNS
-#     records for console.<your-cluster-domain> into Route 53.
-#     The cluster domain is whatever your CCF admin provisioned
-#     as your per-student Route 53 hosted zone — read it out of
-#     Route 53 with:
-#       aws route53 list-hosted-zones \
-#         --query 'HostedZones[?Config.PrivateZone==`false`].Name' \
-#         --output text
-#     and use that zone name as your dns.baseDomain in 05-01-02.
-#
 # --ldap creates ldap-bootstrap-credentials  [type Opaque, 2 keys]
 #     username=$LDAP_USERNAME and password=$LDAP_PASSWORD. Read once at
 #     install time by the Console's Knox LDAP module to seed the
@@ -119,16 +118,6 @@
 #   - Press Enter at any prompt to keep the value already in the shell.
 #   - The summary prints variable names and lengths only, never values.
 #   - Nothing is written to disk; values live only in the current shell.
-#
-# Order for exercise 05-01-02:
-#   1.  ./set-awc-secrets.sh --namespace # namespace first
-#   2.  source ./set-awc-secrets.sh      # set the eight env vars
-#   3.  ./set-awc-secrets.sh --verify-env # confirm the eight env vars are set
-#   4.  ./set-awc-secrets.sh --route
-#   5.  ./set-awc-secrets.sh --robot
-#   6.  ./set-awc-secrets.sh --registry
-#   7.  ./set-awc-secrets.sh --ldap
-#   8.  ./set-awc-secrets.sh --check     # verify all four before moving on
 #
 # Every secret-create call uses `--dry-run=client -o yaml | kubectl apply -f -`
 # so re-running is safe — the existing secret is patched, not duplicated.
@@ -165,8 +154,8 @@ REG_DOCKER_SANDBOX="docker-sandbox.infra.cloudera.com"
 usage() {
     cat <<'USAGE'
 Usage:
-  source ./set-awc-secrets.sh              Interactively set eight env vars (must source).
-  ./set-awc-secrets.sh --verify-env        Confirm the eight env vars are set (OK/MISSING).
+  source ./set-awc-secrets.sh              Interactively set ten env vars (must source).
+  ./set-awc-secrets.sh --verify-env        Confirm the ten env vars are set (OK/MISSING).
   ./set-awc-secrets.sh --namespace         Create the awc-core namespace.
   ./set-awc-secrets.sh --route             Create the AWS Route53 creds secret.
   ./set-awc-secrets.sh --robot             Create the CCF API secret.
@@ -176,24 +165,24 @@ Usage:
   ./set-awc-secrets.sh --delete            Delete all four secrets (namespace kept).
   ./set-awc-secrets.sh -h | --help         Show this message.
 
-Environment variables prompted for by the sourced flow (in order):
+Required environment variables: 
 
   STUDENT_NUMBER                       (default 33)
 
-  ── Route 53 credentials: student${N}-awc (from 03-02-03) ──
+  ── Route 53 Secret:
   STUDENT${N}_ACCESS_KEY_ID            (echoed)
   STUDENT${N}_SECRET_ACCESS_KEY        (hidden)
 
-  ── CCF Robot User (from 04-01-02) ──
+  ── CCF Robot User Secret:
   CCF_PROJECT_ID                       (echoed)
   CCF_ACCESS_KEY                       (echoed)
   CCF_SECRET_KEY                       (hidden)
 
-  ── Cloudera paywall (private registries) ──
+  ── Cloudera Registery (Paywall License) Secret:
   PAYWALL_USER                         (echoed)
   PAYWALL_PASS                         (hidden)
 
-  ── AWC Console LDAP bootstrap credentials ──
+  ── AWC LDAP Secret:
   LDAP_USERNAME                        (echoed, default "admin")
   LDAP_PASSWORD                        (hidden)
 
@@ -262,7 +251,7 @@ verify_env() {
     done
     echo
     if [ "$_fail" = "0" ]; then
-        echo "All eight variables are set. Next: ./set-awc-secrets.sh --namespace"
+        echo "All ten variables are set. Next: ./set-awc-secrets.sh --namespace"
         return 0
     else
         echo "One or more variables is missing. Re-source and fill them in:" >&2
@@ -332,8 +321,8 @@ ask_aws_keys() {
 ask_taikun() {
     echo "── CCF Robot User (from 04-01-02) ──"
     prompt_var CCF_PROJECT_ID  "CCF Project ID"  0
-    prompt_var CCF_ACCESS_KEY  "CCF Access Key"  0
-    prompt_var CCF_SECRET_KEY  "CCF Secret Key"  1
+    prompt_var CCF_ACCESS_KEY  "CCF Robot Access Key"  0
+    prompt_var CCF_SECRET_KEY  "CCF Robot Secret Key"  1
 }
 
 ask_paywall() {
@@ -349,23 +338,23 @@ ask_ldap_credentials() {
 }
 
 print_summary() {
-    local _n="$1"
-    local _v _val
-    echo "──────────────── Env-var Summary ────────────────"
-    for _v in CCF_PROJECT_ID CCF_ACCESS_KEY CCF_SECRET_KEY \
-             PAYWALL_USER PAYWALL_PASS \
-             "STUDENT${_n}_ACCESS_KEY_ID" \
-             "STUDENT${_n}_SECRET_ACCESS_KEY" \
-             LDAP_USERNAME LDAP_PASSWORD; do
-        _val=$(printenv "$_v" 2>/dev/null || true)
-        if [ -z "$_val" ]; then
-            printf '  %-40s  MISSING\n' "$_v"
-        else
-            printf '  %-40s  OK (%d chars)\n' "$_v" "${#_val}"
-        fi
-    done
+#    local _n="$1"
+#    local _v _val
+#    echo "──────────────── Env-var Summary ────────────────"
+#    for _v in CCF_PROJECT_ID CCF_ACCESS_KEY CCF_SECRET_KEY \
+#             PAYWALL_USER PAYWALL_PASS \
+#             "STUDENT${_n}_ACCESS_KEY_ID" \
+#             "STUDENT${_n}_SECRET_ACCESS_KEY" \
+#             LDAP_USERNAME LDAP_PASSWORD; do
+#        _val=$(printenv "$_v" 2>/dev/null || true)
+#        if [ -z "$_val" ]; then
+#            printf '  %-40s  MISSING\n' "$_v"
+#        else
+#            printf '  %-40s  OK (%d chars)\n' "$_v" "${#_val}"
+#        fi
+#    done
     echo "─────────────────────────────────────────────────"
-    echo "Every variable above is exported into the current shell."
+#    echo "Every variable above is exported into the current shell."
     echo "Next: ./set-awc-secrets.sh --verify-env"
 }
 
