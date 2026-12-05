@@ -21,6 +21,7 @@ CONFIGURE CCFs AWS CREDENTIALS
 * VPC ID: vpc-0c55644ba799825a2
 * Private Subnet: subnet-05bbb3a6c02d0a76a (10.80.128.0/19 us-west-2a) 
 * EFS: fs-060a4f10832a85se8 (awc-efs-backups) 0 GB
+* Private Host Zone ID: Z03938622CM271M1MBTUB
 
 CONFIGURE ROBOT USER
 * User: student<XX>-robot
@@ -33,13 +34,13 @@ CONFIGURE CSK CLUSTER
 * Master: m6i.xlarge
 * Workers: m6i.xlarge
 
-CONFIGURE CONTAINER REGISTRY
+CONFIGURE CLOUDERA REGISTRY
 Note: This Paywall License is only valid for 7 days after issue. You will have to 
 source an extended license for future use.
 * Container Registry: container.repository.cloudera.com
-* Paywall License login:  e1181352-7fd0-4f30-8067-0a22932a45dd
-* Paywall Password: dec6f9354e69
-curl -ku "e1181352-7fd0-4f30-8067-0a22932a45dd:dec6f9354e69" \
+login: f480e40c-fd16-445c-8c5a-761471537395
+password: 276e2605abf6
+curl -ku "f480e40c-fd16-445c-8c5a-761471537395:276e2605abf6" \
 https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
 
 CONFIGURE CLUSTER IP ADDRESSES 
@@ -49,15 +50,20 @@ CONFIGURE CLUSTER IP ADDRESSES
 * Worker02: XXX.XXX.XXX.XXX 
 * Worker03: XXX.XXX.XXX.XXX 
 
-CONFIGURE REGISTRY
+CONFIGURE ANYWHERE CLOUD REPO 
 * oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
 
 CONFIGURE CATALOG PARAMETERS
-* Interal: container.repository.cloudera.com
-* Default: container.repository.cloudera.com 
-* DNS BaseDomain: a19881.test.cldr.work
-* DNS ClusterDomain: student<XX>.a19881.test.cldr.work
-* externalDns.enabled: true
+* preInstallCheckSingleConsole.enabled: true
+* global.registries.default: container.repository.cloudera.com 
+* global.registires.interal: container.repository.cloudera.com
+* global.registryCredsSecret: awc-console-registry-creds
+* dns.baseDomain: a19881.test.cldr.work
+* dns.consoleDomain: student<XX>.a19881.test.cldr.work
+* dnsCredentialId: "XXX" 
+* certificateProfileId: "XXX"
+* taikunSecret: awc-taikun-secrets
+
 
 CONFIGURE SECRETS
 * Namespace: awc-core
