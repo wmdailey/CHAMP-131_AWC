@@ -12,12 +12,13 @@
 #      resource at a time, reading the values it needs from the environment
 #      variables you exported in step 1:
 #
-#          ./set-awc-secrets.sh --check      # verify everything exists
+#          ./set-awc-secrets.sh --verify-env # verify env vars are set
 #          ./set-awc-secrets.sh --namespace  # create the awc-core namespace
+#          ./set-awc-secrets.sh --registry   # create the registry pull secret
 #          ./set-awc-secrets.sh --route      # create the Route53 creds secret
 #          ./set-awc-secrets.sh --robot      # create the CCF API secret
-#          ./set-awc-secrets.sh --registry   # create the registry pull secret
 #          ./set-awc-secrets.sh --ldap       # create the LDAP admin secret
+#          ./set-awc-secrets.sh --check      # verify everything exists
 #          ./set-awc-secrets.sh --delete     # delete all four secrets (keep ns)
 #          ./set-awc-secrets.sh -h           # print usage
 #
@@ -50,6 +51,26 @@
 # Purpose of each secret (all live in namespace awc-core)
 # =========================================================================
 #
+# --registry creates awc-console-registry-creds  [type kubernetes.io/dockerconfigjson]
+#       and container.repository.cloudera.com  [same type, alias]
+#     A docker-registry secret used to pull AWC images from the
+#     three private Cloudera registries — container.repository.
+#     cloudera.com, docker-private.infra.cloudera.com, and
+#     docker-sandbox.infra.cloudera.com. The same paywall
+#     username/password authenticates to all three; the script
+#     computes the base64 auth string, builds a docker-config
+#     JSON in a temp file, hands it to kubectl, and shreds the
+#     temp file.
+#     Two Kubernetes-side names for the same docker-config: the
+#     canonical awc-console-registry-creds (set as
+#     global.registryCredsSecret in the CCF UI) and a hostname-
+#     named alias container.repository.cloudera.com. Several
+#     AWC sub-chart pre-install Jobs (patch-registry-creds,
+#     patch-ldap-creds, patch-external-dns-creds) ignore the
+#     global and fall back to the registry hostname as the
+#     pull-secret name — creating both here means every
+#     image-pull path resolves without a second CCF UI knob.
+#
 # --route creates student${N}-route53-creds  [type Opaque, 2 keys]
 #     aws-access-key-id and aws-secret-access-key. Read at
 #     runtime by the external-dns sidecar so it can write DNS
@@ -79,26 +100,6 @@
 #     console silently ignores them and the marketplace stays
 #     empty. The shell-side variable names remain CCF_* — only
 #     the secret-side key names take these two prefixes.
-#
-# --registry creates awc-console-registry-creds  [type kubernetes.io/dockerconfigjson]
-#       and container.repository.cloudera.com  [same type, alias]
-#     A docker-registry secret used to pull AWC images from the
-#     three private Cloudera registries — container.repository.
-#     cloudera.com, docker-private.infra.cloudera.com, and
-#     docker-sandbox.infra.cloudera.com. The same paywall
-#     username/password authenticates to all three; the script
-#     computes the base64 auth string, builds a docker-config
-#     JSON in a temp file, hands it to kubectl, and shreds the
-#     temp file.
-#     Two Kubernetes-side names for the same docker-config: the
-#     canonical awc-console-registry-creds (set as
-#     global.registryCredsSecret in the CCF UI) and a hostname-
-#     named alias container.repository.cloudera.com. Several
-#     AWC sub-chart pre-install Jobs (patch-registry-creds,
-#     patch-ldap-creds, patch-external-dns-creds) ignore the
-#     global and fall back to the registry hostname as the
-#     pull-secret name — creating both here means every
-#     image-pull path resolves without a second CCF UI knob.
 #
 # --ldap creates ldap-bootstrap-credentials  [type Opaque, 2 keys]
 #     username=$LDAP_USERNAME and password=$LDAP_PASSWORD. Read once at
@@ -157,9 +158,9 @@ Usage:
   source ./set-awc-secrets.sh              Interactively set ten env vars (must source).
   ./set-awc-secrets.sh --verify-env        Confirm the ten env vars are set (OK/MISSING).
   ./set-awc-secrets.sh --namespace         Create the awc-core namespace.
+  ./set-awc-secrets.sh --registry          Create the registry pull secret.
   ./set-awc-secrets.sh --route             Create the AWS Route53 creds secret.
   ./set-awc-secrets.sh --robot             Create the CCF API secret.
-  ./set-awc-secrets.sh --registry          Create the registry pull secret.
   ./set-awc-secrets.sh --ldap              Create the LDAP admin secret.
   ./set-awc-secrets.sh --check             Verify namespace and all four secrets.
   ./set-awc-secrets.sh --delete            Delete all four secrets (namespace kept).
@@ -169,6 +170,10 @@ Required environment variables:
 
   STUDENT_NUMBER                       (default 33)
 
+  ── Cloudera Registery (Paywall License) Secret:
+  PAYWALL_USER                         (echoed)
+  PAYWALL_PASS                         (hidden)
+
   ── Route 53 Secret:
   STUDENT${N}_ACCESS_KEY_ID            (echoed)
   STUDENT${N}_SECRET_ACCESS_KEY        (hidden)
@@ -177,10 +182,6 @@ Required environment variables:
   CCF_PROJECT_ID                       (echoed)
   CCF_ACCESS_KEY                       (echoed)
   CCF_SECRET_KEY                       (hidden)
-
-  ── Cloudera Registery (Paywall License) Secret:
-  PAYWALL_USER                         (echoed)
-  PAYWALL_PASS                         (hidden)
 
   ── AWC LDAP Secret:
   LDAP_USERNAME                        (echoed, default "admin")
@@ -311,6 +312,12 @@ print_intro() {
     echo
 }
 
+ask_paywall() {
+    echo "── Cloudera paywall (private registries) ──"
+    prompt_var PAYWALL_USER "Paywall username" 0
+    prompt_var PAYWALL_PASS "Paywall password" 1
+}
+
 ask_aws_keys() {
     local _n="$1"
     echo "── Route 53 credentials: student${_n}-awc (from 03-02-03) ──"
@@ -325,12 +332,6 @@ ask_taikun() {
     prompt_var CCF_SECRET_KEY  "CCF Robot Secret Key"  1
 }
 
-ask_paywall() {
-    echo "── Cloudera paywall (private registries) ──"
-    prompt_var PAYWALL_USER "Paywall username" 0
-    prompt_var PAYWALL_PASS "Paywall password" 1
-}
-
 ask_ldap_credentials() {
     echo "── AWC Console LDAP bootstrap credentials ──"
     prompt_var LDAP_USERNAME "LDAP username" 0
@@ -338,23 +339,7 @@ ask_ldap_credentials() {
 }
 
 print_summary() {
-#    local _n="$1"
-#    local _v _val
-#    echo "──────────────── Env-var Summary ────────────────"
-#    for _v in CCF_PROJECT_ID CCF_ACCESS_KEY CCF_SECRET_KEY \
-#             PAYWALL_USER PAYWALL_PASS \
-#             "STUDENT${_n}_ACCESS_KEY_ID" \
-#             "STUDENT${_n}_SECRET_ACCESS_KEY" \
-#             LDAP_USERNAME LDAP_PASSWORD; do
-#        _val=$(printenv "$_v" 2>/dev/null || true)
-#        if [ -z "$_val" ]; then
-#            printf '  %-40s  MISSING\n' "$_v"
-#        else
-#            printf '  %-40s  OK (%d chars)\n' "$_v" "${#_val}"
-#        fi
-#    done
     echo "─────────────────────────────────────────────────"
-#    echo "Every variable above is exported into the current shell."
     echo "Next: ./set-awc-secrets.sh --verify-env"
 }
 
@@ -370,6 +355,64 @@ create_namespace() {
     else
         kubectl create namespace "$NAMESPACE"
     fi
+    echo
+}
+
+# Create the registry pull secret. Requires PAYWALL_USER, PAYWALL_PASS.
+create_registry_secret() {
+    require_env_vars || return 1
+    echo "── Secret: $REG_SECRET in $NAMESPACE ──"
+
+    # Step 1: base64-encode "user:pass" as a single line (no trailing NL,
+    # no wrapping).
+    local _b64
+    _b64=$(printf '%s:%s' "$PAYWALL_USER" "$PAYWALL_PASS" | base64 | tr -d '\n')
+
+    # Step 2: write a docker-config JSON to a mode-600 tempfile.
+    local _tmp
+    _tmp=$(mktemp -t awc-dockerconfig.XXXXXX) || return 1
+    chmod 600 "$_tmp"
+    cat > "$_tmp" <<EOF
+{
+  "auths": {
+    "$REG_DOCKER_PRIVATE": {"auth": "$_b64"},
+    "$REG_DOCKER_SANDBOX": {"auth": "$_b64"},
+    "$REG_CONTAINER":      {"auth": "$_b64"}
+  }
+}
+EOF
+
+    # Step 3: hand the file to kubectl — create the canonical name.
+    kubectl -n "$NAMESPACE" create secret generic "$REG_SECRET" \
+        --type=kubernetes.io/dockerconfigjson \
+        --from-file=.dockerconfigjson="$_tmp" \
+        --dry-run=client -o yaml | kubectl apply -f -
+
+    # Step 3b: create a hostname-named alias of the same secret.
+    #
+    # The Anywhere Cloud umbrella chart honors global.registryCredsSecret
+    # for the top-level Deployment, but several pre-install patch Jobs
+    # (patch-registry-creds, patch-ldap-creds, patch-external-dns-creds)
+    # ship with a hardcoded default of the registry hostname as the
+    # secret name — they read spec.template.spec.imagePullSecrets from
+    # their own sub-chart values.yaml, which is not overridden by the
+    # global. Symptom when the alias is missing:
+    #   FailedToRetrieveImagePullSecret ... Unable to retrieve some
+    #   image pull secrets (container.repository.cloudera.com)
+    # followed by ImagePullBackOff on every patch-* pre-install Job,
+    # which blocks the install indefinitely.
+    #
+    # Creating both names atomically here means every image-pull path
+    # resolves without requiring students to touch a second knob in the
+    # CCF UI. Same docker-config JSON, different Kubernetes name.
+    kubectl -n "$NAMESPACE" create secret generic "$REG_CONTAINER" \
+        --type=kubernetes.io/dockerconfigjson \
+        --from-file=.dockerconfigjson="$_tmp" \
+        --dry-run=client -o yaml | kubectl apply -f -
+
+    # Step 4: shred the tempfile and clear the in-memory base64.
+    shred -u "$_tmp" 2>/dev/null || rm -f "$_tmp"
+    unset _b64
     echo
 }
 
@@ -445,64 +488,6 @@ create_robot_secret() {
         --from-literal=TAIKUN_ACCESS_KEY="$CCF_ACCESS_KEY" \
         --from-literal=TAIKUN_SECRET_KEY="$CCF_SECRET_KEY" \
         --dry-run=client -o yaml | kubectl apply -f -
-    echo
-}
-
-# Create the registry pull secret. Requires PAYWALL_USER, PAYWALL_PASS.
-create_registry_secret() {
-    require_env_vars || return 1
-    echo "── Secret: $REG_SECRET in $NAMESPACE ──"
-
-    # Step 1: base64-encode "user:pass" as a single line (no trailing NL,
-    # no wrapping).
-    local _b64
-    _b64=$(printf '%s:%s' "$PAYWALL_USER" "$PAYWALL_PASS" | base64 | tr -d '\n')
-
-    # Step 2: write a docker-config JSON to a mode-600 tempfile.
-    local _tmp
-    _tmp=$(mktemp -t awc-dockerconfig.XXXXXX) || return 1
-    chmod 600 "$_tmp"
-    cat > "$_tmp" <<EOF
-{
-  "auths": {
-    "$REG_DOCKER_PRIVATE": {"auth": "$_b64"},
-    "$REG_DOCKER_SANDBOX": {"auth": "$_b64"},
-    "$REG_CONTAINER":      {"auth": "$_b64"}
-  }
-}
-EOF
-
-    # Step 3: hand the file to kubectl — create the canonical name.
-    kubectl -n "$NAMESPACE" create secret generic "$REG_SECRET" \
-        --type=kubernetes.io/dockerconfigjson \
-        --from-file=.dockerconfigjson="$_tmp" \
-        --dry-run=client -o yaml | kubectl apply -f -
-
-    # Step 3b: create a hostname-named alias of the same secret.
-    #
-    # The Anywhere Cloud umbrella chart honors global.registryCredsSecret
-    # for the top-level Deployment, but several pre-install patch Jobs
-    # (patch-registry-creds, patch-ldap-creds, patch-external-dns-creds)
-    # ship with a hardcoded default of the registry hostname as the
-    # secret name — they read spec.template.spec.imagePullSecrets from
-    # their own sub-chart values.yaml, which is not overridden by the
-    # global. Symptom when the alias is missing:
-    #   FailedToRetrieveImagePullSecret ... Unable to retrieve some
-    #   image pull secrets (container.repository.cloudera.com)
-    # followed by ImagePullBackOff on every patch-* pre-install Job,
-    # which blocks the install indefinitely.
-    #
-    # Creating both names atomically here means every image-pull path
-    # resolves without requiring students to touch a second knob in the
-    # CCF UI. Same docker-config JSON, different Kubernetes name.
-    kubectl -n "$NAMESPACE" create secret generic "$REG_CONTAINER" \
-        --type=kubernetes.io/dockerconfigjson \
-        --from-file=.dockerconfigjson="$_tmp" \
-        --dry-run=client -o yaml | kubectl apply -f -
-
-    # Step 4: shred the tempfile and clear the in-memory base64.
-    shred -u "$_tmp" 2>/dev/null || rm -f "$_tmp"
-    unset _b64
     echo
 }
 
@@ -642,8 +627,16 @@ main() {
     local _rc=0
 
     case "${1:-}" in
-        -h|--help)
-            usage
+        "")
+            # Default: interactive env-var setup, must be sourced.
+            require_sourced "$_was_sourced"
+            ask_student_number
+            print_intro
+            ask_paywall
+            ask_aws_keys "$STUDENT_NUMBER"
+            ask_taikun
+            ask_ldap_credentials
+            print_summary "$STUDENT_NUMBER"
             ;;
         --verify-env)
             verify_env
@@ -653,16 +646,16 @@ main() {
             create_namespace
             _rc=$?
             ;;
+        --registry)
+            create_registry_secret
+            _rc=$?
+            ;;
         --route)
             create_route_secret
             _rc=$?
             ;;
         --robot)
             create_robot_secret
-            _rc=$?
-            ;;
-        --registry)
-            create_registry_secret
             _rc=$?
             ;;
         --ldap)
@@ -677,16 +670,8 @@ main() {
             delete_all_secrets
             _rc=$?
             ;;
-        "")
-            # Default: interactive env-var setup, must be sourced.
-            require_sourced "$_was_sourced"
-            ask_student_number
-            print_intro
-            ask_aws_keys "$STUDENT_NUMBER"
-            ask_taikun
-            ask_paywall
-            ask_ldap_credentials
-            print_summary "$STUDENT_NUMBER"
+        -h|--help)
+            usage
             ;;
         *)
             echo "ERROR: unknown argument: $1" >&2
