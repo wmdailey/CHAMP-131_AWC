@@ -42,12 +42,6 @@ source an extended license for future use.
 curl -ku "e1181352-7fd0-4f30-8067-0a22932a45dd:dec6f9354e69" \
 https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
 
-CONFIGURE DOCKER PRIVATE REGISTRY
-Note: This connect string is only valid for access to the development platform
-* OCI: oci://docker-private.infra.cloudera.com/cloudera-helm/awc-core/anywhere-cloud
-* Registry: docker-private.infra.cloudera.com
-* Version: 2.0.0-b.421
- 
 CONFIGURE CLUSTER IP ADDRESSES 
 * Public IP address: XXX.XXX.XXX.XXX 
 * Master01: XXX.XXX.XXX.XXX 
@@ -56,7 +50,7 @@ CONFIGURE CLUSTER IP ADDRESSES
 * Worker03: XXX.XXX.XXX.XXX 
 
 CONFIGURE REGISTRY
-* oci://container.repository.cloudera.com/cloudera-helm/awc-core/anywhere-cloud
+* oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
 
 CONFIGURE CATALOG PARAMETERS
 * Interal: container.repository.cloudera.com

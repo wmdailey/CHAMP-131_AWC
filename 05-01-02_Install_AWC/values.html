@@ -15,14 +15,14 @@ global:
     internal: container.repository.cloudera.com
 
 dns:
-  baseDomain: awcqe2.sandbox21.cloudera.com
-  consoleDomain: aws-30358-dream6.awcqe2.sandbox21.cloudera.com   
+  baseDomain: "a19881.test.cldr.work"
+  consoleDomain: "student01.a19881.test.cldr.work"
  # CHANGE: console = console.<consoleDomain>
   certManagerNamespace: ccf-cert-manager
   ccf:
-    dnsCredentialId: "115"        
+    dnsCredentialId: "254"        
+    certificateProfileId: "448"
     # these two bind only the WORKLOAD projects, not the console's
-    certificateProfileId: "172"
 
 features:
   enforceImageRegistries: true
