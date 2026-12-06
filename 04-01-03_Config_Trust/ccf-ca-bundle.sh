@@ -1,6 +1,5 @@
 #!/bin/bash
 # Cloudera Cloud Factory Self-Signed Certificate Bundle Creation Guide
-# Generated: 2026-12-04
 
 set -e
 
@@ -8,7 +7,7 @@ set -e
 # CONFIGURATION VARIABLES
 #######################################
 DOMAIN="a19881.test.cldr.work"
-SUBDOMAIN="student01"
+SUBDOMAIN="student33"
 COUNTRY="US"
 STATE="California"
 LOCATION="San Francisco"
@@ -43,30 +42,25 @@ mkdir -p /tmp/ccf-certs
 cd /tmp/ccf-certs
 
 # Step 2: Generate Root CA private key
-echo ""
 echo "Step 2: Generating Root CA private key..."
 openssl genrsa -out rootCA.key 4096
 
 # Step 3: Generate Root CA certificate (valid for 10 years)
-echo ""
 echo "Step 3: Generating Root CA certificate..."
 openssl req -x509 -new -nodes -key rootCA.key -sha256 -days 3650 \
   -out rootCA.crt \
   -subj "/C=${COUNTRY}/ST=${STATE}/L=${LOCATION}/O=${ORGANIZATION}/OU=${ORG_UNIT}/CN=CCF Root CA"
 
 # Step 4: Generate server private key
-echo ""
 echo "Step 4: Generating server private key..."
 openssl genrsa -out server.key 2048
 
 # Step 5: Create certificate signing request (CSR)
-echo ""
 echo "Step 5: Creating certificate signing request..."
 openssl req -new -key server.key -out server.csr \
   -subj "/C=${COUNTRY}/ST=${STATE}/L=${LOCATION}/O=${ORGANIZATION}/OU=${ORG_UNIT}/CN=${COMMON_NAME}"
 
 # Step 6: Create SAN configuration file
-echo ""
 echo "Step 6: Creating SAN configuration..."
 cat > san.cnf <<EOF
 [req]
@@ -95,7 +89,6 @@ DNS.4 = ${DOMAIN}
 EOF
 
 # Step 7: Sign server certificate with Root CA (valid for 2 years)
-echo ""
 echo "Step 7: Signing server certificate with Root CA..."
 openssl x509 -req -in server.csr \
   -CA rootCA.crt -CAkey rootCA.key -CAcreateserial \
@@ -103,33 +96,21 @@ openssl x509 -req -in server.csr \
   -extfile san.cnf -extensions v3_req
 
 # Step 8: Create certificate bundles
-echo ""
 echo "Step 8: Creating certificate bundles..."
-
-# Full chain certificate (server cert + root CA)
-cat server.crt rootCA.crt > fullchain.crt
-
-# Bundle with private key
-cat server.crt server.key > server-bundle.pem
-
 # Complete bundle (cert + key + CA)
-cat server.crt server.key rootCA.crt > complete-bundle.pem
+cat rootCA.crt server.key server.crt > ca-bundle.pem
 
 # Step 9: Verify certificates
-echo ""
 echo "Step 9: Verifying certificates..."
 echo ""
 echo "--- Certificate Subject ---"
 openssl x509 -in server.crt -text -noout | grep -A 1 "Subject:"
-
 echo ""
 echo "--- Subject Alternative Names ---"
 openssl x509 -in server.crt -text -noout | grep -A 10 "Subject Alternative Name"
-
 echo ""
 echo "--- Certificate Chain Verification ---"
 openssl verify -CAfile rootCA.crt server.crt
-
 echo ""
 echo "--- Certificate Validity Dates ---"
 openssl x509 -in server.crt -noout -dates
@@ -141,23 +122,14 @@ echo "✅ Certificate Creation Complete!"
 echo "=================================="
 echo ""
 echo "Files created in /tmp/ccf-certs/:"
-ls -lh /tmp/ccf-certs/
-echo ""
 echo "Files you'll need for CCF Certificate Profile:"
-echo "  1. Server Certificate:  server.crt or fullchain.crt"
-echo "  2. Private Key:         server.key"
-echo "  3. CA Certificate:      rootCA.crt"
+echo "   /tmp/ccf-certs/ca_bundle.pem"
 echo ""
 echo "Domain coverage:"
 echo "  - ${WILDCARD_DOMAIN}"
 echo "  - ${WILDCARD_SUBDOMAIN}"
 echo "  - ${CONSOLE_DOMAIN}"
 echo "  - ${DOMAIN}"
-echo ""
-echo "To view certificate contents:"
-echo "  cat ~/ccf-certs/server.crt"
-echo "  cat ~/ccf-certs/server.key"
-echo "  cat ~/ccf-certs/rootCA.crt"
 echo ""
 echo "⚠️  IMPORTANT SECURITY NOTES:"
 echo "  - Keep rootCA.key secure (anyone with this can create trusted certs)"
@@ -188,8 +160,7 @@ rootCA.crt          Root CA certificate (trust anchor)
 server.key          Server private key (for CCF profile)
 server.crt          Server certificate (for CCF profile)
 server.csr          Certificate signing request (reference)
-fullchain.crt       Complete chain (server + root CA)
-complete-bundle.pem Complete bundle (cert + key + CA)
+ca-bundle.pem       Complete CA bundle (cert + key + CA)
 san.cnf             SAN configuration (reference)
 
 Domain Coverage:

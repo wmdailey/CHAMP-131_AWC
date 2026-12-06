@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # set-awc-secrets.sh — master setup script for exercise 05-01-02
 #
+# set -x 
 # Two independent duties:
 #
 #   1. SOURCE the script (no flags) to interactively set and export the
@@ -301,7 +302,6 @@ prompt_var() {
     else
         echo "    → WARNING: $_name is still empty"
     fi
-    echo
 }
 
 print_intro() {
@@ -313,29 +313,33 @@ print_intro() {
 }
 
 ask_paywall() {
-    echo "── Cloudera paywall (private registries) ──"
+    echo "── Cloudera Paywall Credentials (private registries) ──"
     prompt_var PAYWALL_USER "Paywall username" 0
     prompt_var PAYWALL_PASS "Paywall password" 1
+    echo ""
 }
 
 ask_aws_keys() {
     local _n="$1"
-    echo "── Route 53 credentials: student${_n}-awc (from 03-02-03) ──"
+    echo "── Route 53 Credentials ──"
     prompt_var "STUDENT${_n}_ACCESS_KEY_ID"     "AWS access-key ID"     0
     prompt_var "STUDENT${_n}_SECRET_ACCESS_KEY" "AWS secret access key" 1
+    echo ""
 }
 
 ask_taikun() {
-    echo "── CCF Robot User (from 04-01-02) ──"
+    echo "── CCF Robot User Credentials ──"
     prompt_var CCF_PROJECT_ID  "CCF Project ID"  0
     prompt_var CCF_ACCESS_KEY  "CCF Robot Access Key"  0
     prompt_var CCF_SECRET_KEY  "CCF Robot Secret Key"  1
+    echo ""
 }
 
 ask_ldap_credentials() {
-    echo "── AWC Console LDAP bootstrap credentials ──"
+    echo "── AWC Console LDAP Credentials ──"
     prompt_var LDAP_USERNAME "LDAP username" 0
     prompt_var LDAP_PASSWORD "LDAP password" 1
+    echo ""
 }
 
 print_summary() {
@@ -574,10 +578,10 @@ check_all() {
     echo
 
     echo "Secrets check (in $NAMESPACE):"
-    check_secret "$CCF_SECRET"     "Opaque"                          || _fail=1
     check_secret "$REG_SECRET"     "kubernetes.io/dockerconfigjson"  || _fail=1
     check_secret "$REG_CONTAINER"  "kubernetes.io/dockerconfigjson"  || _fail=1
     check_secret "$_aws_secret"    "Opaque"                          || _fail=1
+    check_secret "$CCF_SECRET"     "Opaque"                          || _fail=1
     check_secret "$LDAP_SECRET"    "Opaque"                          || _fail=1
     echo
 
