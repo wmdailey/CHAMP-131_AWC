@@ -95,10 +95,10 @@ openssl x509 -req -in server.csr \
   -out server.crt -days 730 -sha256 \
   -extfile san.cnf -extensions v3_req
 
-# Step 8: Create certificate bundles
-echo "Step 8: Creating certificate bundles..."
+# Step 8: Create certificate trust bundles
+echo "Step 8: Creating certificate trust bundles..."
 # Complete bundle (cert + key + CA)
-cat rootCA.crt server.key server.crt > ca-bundle.pem
+cat rootCA.crt > ccf-trust-bundle.pem
 
 # Step 9: Verify certificates
 echo "Step 9: Verifying certificates..."
@@ -123,7 +123,7 @@ echo "=================================="
 echo ""
 echo "Files created in /tmp/ccf-certs/:"
 echo "Files you'll need for CCF Certificate Profile:"
-echo "   /tmp/ccf-certs/ca_bundle.pem"
+echo "   /tmp/ccf-certs/ccf-trust-bundle.pem"
 echo ""
 echo "Domain coverage:"
 echo "  - ${WILDCARD_DOMAIN}"
@@ -157,11 +157,11 @@ Files:
 ------
 rootCA.key          Root CA private key (KEEP SECURE!)
 rootCA.crt          Root CA certificate (trust anchor)
+san.cnf             SAN configuration (reference)
 server.key          Server private key (for CCF profile)
 server.crt          Server certificate (for CCF profile)
 server.csr          Certificate signing request (reference)
-ca-bundle.pem       Complete CA bundle (cert + key + CA)
-san.cnf             SAN configuration (reference)
+ccf-trust-bundle.pem Complete CA bundle (cert + key + CA)
 
 Domain Coverage:
 ----------------
