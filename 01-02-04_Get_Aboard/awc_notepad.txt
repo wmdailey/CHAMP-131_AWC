@@ -38,8 +38,8 @@ CONFIGURE CLOUDERA REGISTRY
 Note: This Paywall License is only valid for 7 days after issue. You will have to 
 source an extended license for future use.
 * Container Registry: container.repository.cloudera.com
-login: f480e40c-fd16-445c-8c5a-761471537395
-password: 276e2605abf6
+Paywall User ID: f480e40c-fd16-445c-8c5a-761471537395
+Paywall Password: 276e2605abf6
 curl -ku "f480e40c-fd16-445c-8c5a-761471537395:276e2605abf6" \
 https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
 

@@ -2,26 +2,28 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Sid": "ExternalDnsChangeRecords",
       "Effect": "Allow",
       "Action": [
-        "route53:GetHostedZone",
-        "route53:ListResourceRecordSets",
         "route53:ChangeResourceRecordSets",
-        "route53:GetChange"
+        "route53:ListResourceRecordSets"
       ],
-      "Resource": [
-        "arn:aws:route53:::hostedzone/Z043924429TE2EXSG55JU",
-        "arn:aws:route53:::hostedzone/Z03938622CM271M1MBTUB",
-        "arn:aws:route53:::change/*"
-      ]
+      "Resource": "arn:aws:route53:::hostedzone/Z03938622CM271M1MBTUB"
     },
     {
+      "Sid": "CcfValidateAndDiscoverZones",
       "Effect": "Allow",
       "Action": [
         "route53:ListHostedZones",
         "route53:ListHostedZonesByName"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "ExternalDnsPollChangeStatus",
+      "Effect": "Allow",
+      "Action": "route53:GetChange",
+      "Resource": "arn:aws:route53:::change/*"
     }
   ]
 }

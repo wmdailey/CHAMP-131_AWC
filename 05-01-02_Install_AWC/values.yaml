@@ -1,8 +1,12 @@
 preInstallCheckSingleConsole:
   enabled: false
 
+# Disable PSS labels pre-install job (kubectl image version doesn't exist)
+pssLabels:
+  enabled: false
+
  # Taikun substitutes it. Keep the quotes.
-apiServerIp: "{{taikun_ingress}}"  
+apiServerIp: "{{taikun_ingress}}"
 
 marketplace:
   prereleaseLimit: 5
@@ -16,13 +20,15 @@ global:
 
 dns:
   baseDomain: "a19881.test.cldr.work"
-  consoleDomain: "student01.a19881.test.cldr.work"
+  consoleDomain: "student33.a19881.test.cldr.work"
  # CHANGE: console = console.<consoleDomain>
   certManagerNamespace: ccf-cert-manager
   ccf:
-    dnsCredentialId: "255"        
+    dnsCredentialId: "255"
     certificateProfileId: "450"
     # these two bind only the WORKLOAD projects, not the console's
 
 features:
   enforceImageRegistries: true
+
+taikunSecret: awc-taikun-secrets

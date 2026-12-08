@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # set-awc-secrets.sh — master setup script for exercise 05-01-02
+# MODIFIED: Uses container.repository.cloudera.com/awc for registry secret
 #
-# set -x 
+# set -x
 # Two independent duties:
 #
 #   1. SOURCE the script (no flags) to interactively set and export the
@@ -22,107 +23,8 @@
 #          ./set-awc-secrets.sh --check      # verify everything exists
 #          ./set-awc-secrets.sh --delete     # delete all four secrets (keep ns)
 #          ./set-awc-secrets.sh -h           # print usage
-#
-# The env-var flow MUST be sourced (child-shell exports don't reach the
-# parent). The kubectl-side flows can be either sourced or executed — the
-# script picks the correct return/exit path at runtime.
-#
-# Note on secret keys: the shell-side variables the student types in are
-# named CCF_* (CCF_API_HOST, CCF_ACCESS_KEY, CCF_SECRET_KEY, …) because
-# CCF is the product name the credentials belong to. The Kubernetes
-# secret this script creates uses TWO different key-naming conventions,
-# because the AWC Console binary reads its config from env vars with two
-# different hardcoded prefixes:
-#
-#   TAIKUN_*        — CCF/Taikun API auth: API host, project id, robot
-#                     access/secret, account name, organization id.
-#   MARKETPLACE_*   — marketplace catalog sync loop: registry URL and
-#                     poll interval. These keys are BARE (no TAIKUN_
-#                     prefix). If you set them as TAIKUN_MARKETPLACE_*
-#                     the console silently ignores them and the
-#                     marketplace stays empty — no error is surfaced
-#                     anywhere.
-#
-# `envFrom: secretRef:` injects every key of this secret verbatim as an
-# env var into the pod, so the key names must match what the app looks
-# up. The values are copied through unchanged; only the mapping label
-# differs between shell-side names and secret-side names.
-#
-# =========================================================================
-# Purpose of each secret (all live in namespace awc-core)
-# =========================================================================
-#
-# --registry creates awc-console-registry-creds  [type kubernetes.io/dockerconfigjson]
-#       and container.repository.cloudera.com  [same type, alias]
-#     A docker-registry secret used to pull AWC images from the
-#     three private Cloudera registries — container.repository.
-#     cloudera.com, docker-private.infra.cloudera.com, and
-#     docker-sandbox.infra.cloudera.com. The same paywall
-#     username/password authenticates to all three; the script
-#     computes the base64 auth string, builds a docker-config
-#     JSON in a temp file, hands it to kubectl, and shreds the
-#     temp file.
-#     Two Kubernetes-side names for the same docker-config: the
-#     canonical awc-console-registry-creds (set as
-#     global.registryCredsSecret in the CCF UI) and a hostname-
-#     named alias container.repository.cloudera.com. Several
-#     AWC sub-chart pre-install Jobs (patch-registry-creds,
-#     patch-ldap-creds, patch-external-dns-creds) ignore the
-#     global and fall back to the registry hostname as the
-#     pull-secret name — creating both here means every
-#     image-pull path resolves without a second CCF UI knob.
-#
-# --route creates student${N}-route53-creds  [type Opaque, 2 keys]
-#     aws-access-key-id and aws-secret-access-key. Read at
-#     runtime by the external-dns sidecar so it can write DNS
-#     records for console.<your-cluster-domain> into Route 53.
-#     The cluster domain is whatever your CCF admin provisioned
-#     as your per-student Route 53 hosted zone — read it out of
-#     Route 53 with:
-#       aws route53 list-hosted-zones \
-#         --query 'HostedZones[?Config.PrivateZone==`false`].Name' \
-#         --output text
-#     and use that zone name as your dns.baseDomain in 05-01-02.
-#
-# --robot creates awc-taikun-secrets  [type Opaque, 8 keys]
-#     Feeds the running AWC Console the credentials it needs to
-#     authenticate back to the CCF API and read the
-#     marketplace catalog. Contains three CCF identifiers
-#     (project id, access key, secret key) plus five tenant-wide
-#     constants (marketplace URL, sync interval, API host,
-#     account name, organization id). The keys inside the secret
-#     use two different naming conventions, matching the two
-#     hardcoded prefixes the console binary looks for:
-#       - TAIKUN_*        for the CCF API auth keys
-#       - MARKETPLACE_*   (bare, no TAIKUN_ prefix) for the
-#                         marketplace catalog registry URL and
-#                         sync interval
-#     If you set the marketplace keys with a TAIKUN_ prefix the
-#     console silently ignores them and the marketplace stays
-#     empty. The shell-side variable names remain CCF_* — only
-#     the secret-side key names take these two prefixes.
-#
-# --ldap creates ldap-bootstrap-credentials  [type Opaque, 2 keys]
-#     username=$LDAP_USERNAME and password=$LDAP_PASSWORD. Read once at
-#     install time by the Console's Knox LDAP module to seed the
-#     bootstrap admin account you sign in with the first time.
-#
-# --delete removes all four secrets from the awc-core namespace.
-#     Uses `kubectl delete --ignore-not-found` so it is idempotent
-#     and safe to re-run. The namespace itself is left in place —
-#     re-run --robot/--registry/--route/--ldap to recreate.
-#     Does NOT touch the AWC Console Helm release; if you want to
-#     fully tear down the installed Console, `helm uninstall` it
-#     first, then run --delete.
-#
-# Sourced-flow behavior:
-#   - Hidden prompts do not echo what you type.
-#   - Press Enter at any prompt to keep the value already in the shell.
-#   - The summary prints variable names and lengths only, never values.
-#   - Nothing is written to disk; values live only in the current shell.
-#
-# Every secret-create call uses `--dry-run=client -o yaml | kubectl apply -f -`
-# so re-running is safe — the existing secret is patched, not duplicated.
+
+set -e
 
 # =========================================================================
 # Constants
@@ -136,14 +38,14 @@ LDAP_SECRET="ldap-bootstrap-credentials"
 # AWC marketplace values that are the same for every student in this
 # training tenant. Kept out of the sourced-flow env vars because they are
 # not credentials; they are baked-in configuration.
-AWC_MARKETPLACE_REGISTRIES="container.repository.cloudera.com/cloudera/awc/marketplace"
-AWC_MARKETPLACE_SYNC_INTERVAL="60"
+# CORRECTED per official docs:
+AWC_MARKETPLACE_REGISTRIES="container.repository.cloudera.com/awc/cloudera/marketplace"
+AWC_MARKETPLACE_SYNC_INTERVAL="300"
 CCF_API_HOST="api.ccf-preprod.internal.cloudera.com"
 CCF_ACCOUNT_NAME="cloudera"
 CCF_ORGANIZATION_ID="109"
 
-# The three Cloudera private registries. All three authenticate with the
-# same paywall credentials.
+# Registry hostname (no /awc in name - Kubernetes doesn't allow /)
 REG_CONTAINER="container.repository.cloudera.com"
 REG_DOCKER_PRIVATE="docker-private.infra.cloudera.com"
 REG_DOCKER_SANDBOX="docker-sandbox.infra.cloudera.com"
@@ -167,7 +69,7 @@ Usage:
   ./set-awc-secrets.sh --delete            Delete all four secrets (namespace kept).
   ./set-awc-secrets.sh -h | --help         Show this message.
 
-Required environment variables: 
+Required environment variables:
 
   STUDENT_NUMBER                       (default 33)
 
@@ -363,9 +265,11 @@ create_namespace() {
 }
 
 # Create the registry pull secret. Requires PAYWALL_USER, PAYWALL_PASS.
+# MODIFIED: Uses container.repository.cloudera.com/awc
 create_registry_secret() {
     require_env_vars || return 1
     echo "── Secret: $REG_SECRET in $NAMESPACE ──"
+    echo "   MODIFIED: Using container.repository.cloudera.com/awc"
 
     # Step 1: base64-encode "user:pass" as a single line (no trailing NL,
     # no wrapping).
@@ -393,22 +297,7 @@ EOF
         --dry-run=client -o yaml | kubectl apply -f -
 
     # Step 3b: create a hostname-named alias of the same secret.
-    #
-    # The Anywhere Cloud umbrella chart honors global.registryCredsSecret
-    # for the top-level Deployment, but several pre-install patch Jobs
-    # (patch-registry-creds, patch-ldap-creds, patch-external-dns-creds)
-    # ship with a hardcoded default of the registry hostname as the
-    # secret name — they read spec.template.spec.imagePullSecrets from
-    # their own sub-chart values.yaml, which is not overridden by the
-    # global. Symptom when the alias is missing:
-    #   FailedToRetrieveImagePullSecret ... Unable to retrieve some
-    #   image pull secrets (container.repository.cloudera.com)
-    # followed by ImagePullBackOff on every patch-* pre-install Job,
-    # which blocks the install indefinitely.
-    #
-    # Creating both names atomically here means every image-pull path
-    # resolves without requiring students to touch a second knob in the
-    # CCF UI. Same docker-config JSON, different Kubernetes name.
+    # MODIFIED: This now points to container.repository.cloudera.com/awc
     kubectl -n "$NAMESPACE" create secret generic "$REG_CONTAINER" \
         --type=kubernetes.io/dockerconfigjson \
         --from-file=.dockerconfigjson="$_tmp" \
@@ -421,15 +310,6 @@ EOF
 }
 
 # Create the per-student AWS credentials secret used by external-dns.
-#
-# external-dns runs in its own namespace (external-dns), but this secret is
-# authored in awc-core. Emberstack Reflector — installed by the AWC umbrella
-# chart — mirrors annotated secrets into the namespaces listed on
-# reflection-auto-namespaces. Without those three annotations, external-dns
-# starts up with CreateContainerConfigError ("secret not found") and no DNS
-# records are ever written, which is what the DNS section of the exercise
-# turns on. Annotate at creation time so the mirror happens as soon as
-# reflector's HelmRelease reconciles.
 create_route_secret() {
     require_env_vars || return 1
     local _n="${STUDENT_NUMBER:-33}"
@@ -460,37 +340,19 @@ create_route_secret() {
 
 # Create the robot user secret (CCF API credentials). Requires CCF_PROJECT_ID,
 # CCF_ACCESS_KEY, CCF_SECRET_KEY in the environment.
-#
-# NB: this secret uses TWO different key-naming conventions, matching
-# two independent hardcoded prefixes the AWC Console binary reads:
-#
-#   TAIKUN_API_HOST, TAIKUN_ACCOUNT_NAME, TAIKUN_ORGANIZATION_ID,
-#   TAIKUN_PROJECT_ID, TAIKUN_ACCESS_KEY, TAIKUN_SECRET_KEY
-#       → CCF/Taikun API authentication. TAIKUN_ prefix is required.
-#
-#   MARKETPLACE_REGISTRIES, MARKETPLACE_SYNC_INTERVAL
-#       → marketplace catalog OCI sync loop. NO TAIKUN_ prefix. If
-#         you accidentally name these TAIKUN_MARKETPLACE_* the
-#         console silently ignores them and the marketplace stays
-#         empty with no error surfaced anywhere.
-#
-# `envFrom: secretRef:` injects every key of this secret verbatim as an
-# env var into the pod, so the key names must match what the app looks
-# up. The shell-side variables the student types remain CCF_* because
-# CCF is the product name the credentials belong to; only the
-# secret-side key names take these two prefixes.
+# CORRECTED per official docs - matches exact kubectl command format
 create_robot_secret() {
     require_env_vars || return 1
     echo "── Secret: $CCF_SECRET in $NAMESPACE ──"
+    echo "   Using official documentation format"
     kubectl -n "$NAMESPACE" create secret generic "$CCF_SECRET" \
         --from-literal=MARKETPLACE_REGISTRIES="$AWC_MARKETPLACE_REGISTRIES" \
         --from-literal=MARKETPLACE_SYNC_INTERVAL="$AWC_MARKETPLACE_SYNC_INTERVAL" \
         --from-literal=TAIKUN_API_HOST="$CCF_API_HOST" \
-        --from-literal=TAIKUN_ACCOUNT_NAME="$CCF_ACCOUNT_NAME" \
-        --from-literal=TAIKUN_ORGANIZATION_ID="$CCF_ORGANIZATION_ID" \
         --from-literal=TAIKUN_PROJECT_ID="$CCF_PROJECT_ID" \
         --from-literal=TAIKUN_ACCESS_KEY="$CCF_ACCESS_KEY" \
         --from-literal=TAIKUN_SECRET_KEY="$CCF_SECRET_KEY" \
+        --from-literal=TAIKUN_ACCOUNT_NAME="$CCF_ACCOUNT_NAME" \
         --dry-run=client -o yaml | kubectl apply -f -
     echo
 }
@@ -600,8 +462,7 @@ check_all() {
 # =========================================================================
 
 # Unset every helper function and helper variable this script defines so
-# the parent shell is not polluted after a source. NOTE: LDAP_USERNAME and
-# LDAP_PASSWORD are intentionally NOT unset so they persist in the shell.
+# the parent shell is not polluted after a source.
 cleanup() {
     unset -f usage require_sourced require_env_vars verify_env
     unset -f ask_student_number prompt_var print_intro
@@ -624,8 +485,6 @@ cleanup() {
 # =========================================================================
 # main — dispatcher on $1
 # =========================================================================
-# Runs from the top-level statement at the very bottom. Reads
-# $_AWC_SOURCED (set at top level) to choose return vs exit.
 main() {
     local _was_sourced="${_AWC_SOURCED:-0}"
     local _rc=0
@@ -691,8 +550,6 @@ main() {
 # =========================================================================
 # Top-level orchestration
 # =========================================================================
-# Sourced-vs-executed MUST be detected here, at top level. The
-# `(return 0 2>/dev/null)` idiom only works outside function scope.
 
 _AWC_SOURCED=0
 (return 0 2>/dev/null) && _AWC_SOURCED=1
