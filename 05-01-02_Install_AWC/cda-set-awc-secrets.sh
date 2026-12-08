@@ -1,0 +1,557 @@
+#!/usr/bin/env bash
+# set-awc-secrets.sh — master setup script for exercise 05-01-02
+# MODIFIED: Uses container.repository.cloudera.com/awc for registry secret
+#
+# set -x
+# Two independent duties:
+#
+#   1. SOURCE the script (no flags) to interactively set and export the
+#      ten shell environment variables that Secrets depends on:
+#
+#          source ./set-awc-secrets.sh
+#
+#   2. EXECUTE the script with a per-secret flag to create one Kubernetes
+#      resource at a time, reading the values it needs from the environment
+#      variables you exported in step 1:
+#
+#          ./set-awc-secrets.sh --verify-env # verify env vars are set
+#          ./set-awc-secrets.sh --namespace  # create the awc-core namespace
+#          ./set-awc-secrets.sh --registry   # create the registry pull secret
+#          ./set-awc-secrets.sh --route      # create the Route53 creds secret
+#          ./set-awc-secrets.sh --robot      # create the CCF API secret
+#          ./set-awc-secrets.sh --ldap       # create the LDAP admin secret
+#          ./set-awc-secrets.sh --check      # verify everything exists
+#          ./set-awc-secrets.sh --delete     # delete all four secrets (keep ns)
+#          ./set-awc-secrets.sh -h           # print usage
+
+set -e
+
+# =========================================================================
+# Constants
+# =========================================================================
+
+NAMESPACE="awc-core"
+CCF_SECRET="awc-taikun-secrets"
+REG_SECRET="awc-console-registry-creds"
+LDAP_SECRET="ldap-bootstrap-credentials"
+
+# AWC marketplace values that are the same for every student in this
+# training tenant. Kept out of the sourced-flow env vars because they are
+# not credentials; they are baked-in configuration.
+# CORRECTED per official docs:
+AWC_MARKETPLACE_REGISTRIES="http://docker-private.infra.cloudera.com/cloudera/awc-marketplace/v2/int"
+AWC_MARKETPLACE_SYNC_INTERVAL="300"
+CCF_API_HOST="api.ccf-preprod.internal.cloudera.com"
+CCF_ACCOUNT_NAME="cloudera"
+CCF_ORGANIZATION_ID="109"
+
+# Registry hostname (no /awc in name - Kubernetes doesn't allow /)
+REG_CONTAINER="container.repository.cloudera.com"
+REG_DOCKER_PRIVATE="docker-private.infra.cloudera.com"
+REG_DOCKER_SANDBOX="docker-sandbox.infra.cloudera.com"
+
+# =========================================================================
+# Meta functions
+# =========================================================================
+
+# Print the -h/--help usage block.
+usage() {
+    cat <<'USAGE'
+Usage:
+  source ./set-awc-secrets.sh              Interactively set ten env vars (must source).
+  ./set-awc-secrets.sh --verify-env        Confirm the ten env vars are set (OK/MISSING).
+  ./set-awc-secrets.sh --namespace         Create the awc-core namespace.
+  ./set-awc-secrets.sh --registry          Create the registry pull secret.
+  ./set-awc-secrets.sh --route             Create the AWS Route53 creds secret.
+  ./set-awc-secrets.sh --robot             Create the CCF API secret.
+  ./set-awc-secrets.sh --ldap              Create the LDAP admin secret.
+  ./set-awc-secrets.sh --check             Verify namespace and all four secrets.
+  ./set-awc-secrets.sh --delete            Delete all four secrets (namespace kept).
+  ./set-awc-secrets.sh -h | --help         Show this message.
+
+Required environment variables:
+
+  STUDENT_NUMBER                       (default 33)
+
+  ── Cloudera Registery (Paywall License) Secret:
+  PAYWALL_USER                         (echoed)
+  PAYWALL_PASS                         (hidden)
+
+  ── Route 53 Secret:
+  STUDENT${N}_ACCESS_KEY_ID            (echoed)
+  STUDENT${N}_SECRET_ACCESS_KEY        (hidden)
+
+  ── CCF Robot User Secret:
+  CCF_PROJECT_ID                       (echoed)
+  CCF_ACCESS_KEY                       (echoed)
+  CCF_SECRET_KEY                       (hidden)
+
+  ── AWC LDAP Secret:
+  LDAP_USERNAME                        (echoed, default "admin")
+  LDAP_PASSWORD                        (hidden)
+
+USAGE
+}
+
+# Refuse to continue if the script was executed instead of sourced. Used
+# only by the sourced env-setup flow, not by the executable secret flags.
+#   $1 = "1" if sourced, "0" otherwise
+require_sourced() {
+    if [ "${1:-0}" != "1" ]; then
+        echo "ERROR: this flow must be sourced; do not execute it." >&2
+        echo "       source ./set-awc-secrets.sh" >&2
+        echo "       (run with -h for full usage)" >&2
+        exit 1
+    fi
+}
+
+# Verify every environment variable the kubectl-side flows will read is
+# present and non-empty. Returns 1 (and prints what is missing) if any
+# variable is unset. Uses STUDENT_NUMBER to name the two IAM-key vars.
+require_env_vars() {
+    local _n="${STUDENT_NUMBER:-33}"
+    local _missing=0 _v _val
+    for _v in CCF_PROJECT_ID CCF_ACCESS_KEY CCF_SECRET_KEY \
+             PAYWALL_USER PAYWALL_PASS \
+             "STUDENT${_n}_ACCESS_KEY_ID" \
+             "STUDENT${_n}_SECRET_ACCESS_KEY" \
+             LDAP_USERNAME LDAP_PASSWORD; do
+        _val=$(printenv "$_v" 2>/dev/null || true)
+        if [ -z "$_val" ]; then
+            echo "MISSING env var: $_v" >&2
+            _missing=1
+        fi
+    done
+    if [ "$_missing" = "1" ]; then
+        echo "" >&2
+        echo "One or more required environment variables is unset." >&2
+        echo "Run:  source ./set-awc-secrets.sh" >&2
+        echo "then re-run this command." >&2
+        return 1
+    fi
+    return 0
+}
+
+# Print an OK/MISSING report for every environment variable the kubectl-side
+# flows will read, plus a chars-set length for each present one. Returns 0
+# if every variable is set, 1 otherwise. Safe to run whether sourced or
+# executed — it never touches the cluster.
+verify_env() {
+    local _n="${STUDENT_NUMBER:-33}"
+    local _fail=0 _v _val
+    echo "Env-var check (student ${_n}):"
+    for _v in CCF_PROJECT_ID CCF_ACCESS_KEY CCF_SECRET_KEY \
+             PAYWALL_USER PAYWALL_PASS \
+             "STUDENT${_n}_ACCESS_KEY_ID" \
+             "STUDENT${_n}_SECRET_ACCESS_KEY" \
+             LDAP_USERNAME LDAP_PASSWORD; do
+        _val=$(printenv "$_v" 2>/dev/null || true)
+        if [ -z "$_val" ]; then
+            printf '  %-42s  MISSING\n' "$_v"
+            _fail=1
+        else
+            printf '  %-42s  OK (%d chars)\n' "$_v" "${#_val}"
+        fi
+    done
+    echo
+    if [ "$_fail" = "0" ]; then
+        echo "All ten variables are set. Next: ./set-awc-secrets.sh --namespace"
+        return 0
+    else
+        echo "One or more variables is missing. Re-source and fill them in:" >&2
+        echo "  source ./set-awc-secrets.sh" >&2
+        return 1
+    fi
+}
+
+# =========================================================================
+# Env-setup functions (sourced flow)
+# =========================================================================
+
+# Prompt for STUDENT_NUMBER. Defaults to whatever is in the environment,
+# or 33 if unset. Exports STUDENT_NUMBER back out.
+ask_student_number() {
+    local _default="${STUDENT_NUMBER:-33}"
+    local _input=""
+    printf 'Student number [%s]: ' "$_default"
+    read -r _input
+    STUDENT_NUMBER="${_input:-$_default}"
+    export STUDENT_NUMBER
+}
+
+# Prompt for one variable and export it.
+#   $1 = variable name
+#   $2 = human-readable description
+#   $3 = "1" to hide input, "0" to echo it
+prompt_var() {
+    local _name="$1" _desc="$2" _secret="$3"
+    local _cur _hint="" _val=""
+    _cur=$(printenv "$_name" 2>/dev/null || true)
+    [ -n "$_cur" ] && _hint=" [${#_cur} chars set]"
+    if [ "$_secret" = "1" ]; then
+        printf '  %s%s: ' "$_desc" "$_hint"
+        read -rs _val
+        echo
+    else
+        printf '  %s%s: ' "$_desc" "$_hint"
+        read -r _val
+    fi
+    if [ -n "$_val" ]; then
+        export "$_name=$_val"
+        echo "    → set $_name (${#_val} chars)"
+    elif [ -n "$_cur" ]; then
+        echo "    → kept existing $_name (${#_cur} chars)"
+    else
+        echo "    → WARNING: $_name is still empty"
+    fi
+}
+
+print_intro() {
+    echo
+    echo "Setting secret credentials for student ${STUDENT_NUMBER}."
+    echo "Press Enter at any prompt to keep the value shown in [brackets]."
+    echo "Secret prompts do not echo what you type."
+    echo
+}
+
+ask_paywall() {
+    echo "── Cloudera Paywall Credentials (private registries) ──"
+    prompt_var PAYWALL_USER "Paywall username" 0
+    prompt_var PAYWALL_PASS "Paywall password" 1
+    echo ""
+}
+
+ask_aws_keys() {
+    local _n="$1"
+    echo "── Route 53 Credentials ──"
+    prompt_var "STUDENT${_n}_ACCESS_KEY_ID"     "AWS access-key ID"     0
+    prompt_var "STUDENT${_n}_SECRET_ACCESS_KEY" "AWS secret access key" 1
+    echo ""
+}
+
+ask_taikun() {
+    echo "── CCF Robot User Credentials ──"
+    prompt_var CCF_PROJECT_ID  "CCF Project ID"  0
+    prompt_var CCF_ACCESS_KEY  "CCF Robot Access Key"  0
+    prompt_var CCF_SECRET_KEY  "CCF Robot Secret Key"  1
+    echo ""
+}
+
+ask_ldap_credentials() {
+    echo "── AWC Console LDAP Credentials ──"
+    prompt_var LDAP_USERNAME "LDAP username" 0
+    prompt_var LDAP_PASSWORD "LDAP password" 1
+    echo ""
+}
+
+print_summary() {
+    echo "─────────────────────────────────────────────────"
+    echo "Next: ./set-awc-secrets.sh --verify-env"
+}
+
+# =========================================================================
+# Secret-creation functions (executable flows)
+# =========================================================================
+
+# Create the awc-core namespace (idempotent).
+create_namespace() {
+    echo "── Namespace: $NAMESPACE ──"
+    if kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; then
+        echo "  already exists, skipping"
+    else
+        kubectl create namespace "$NAMESPACE"
+    fi
+    echo
+}
+
+# Create the registry pull secret. Requires PAYWALL_USER, PAYWALL_PASS.
+# MODIFIED: Uses container.repository.cloudera.com/awc
+create_registry_secret() {
+    require_env_vars || return 1
+    echo "── Secret: $REG_SECRET in $NAMESPACE ──"
+    echo "   MODIFIED: Using container.repository.cloudera.com/awc"
+
+    # Step 1: base64-encode "user:pass" as a single line (no trailing NL,
+    # no wrapping).
+    local _b64
+    _b64=$(printf '%s:%s' "$PAYWALL_USER" "$PAYWALL_PASS" | base64 | tr -d '\n')
+
+    # Step 2: write a docker-config JSON to a mode-600 tempfile.
+    local _tmp
+    _tmp=$(mktemp -t awc-dockerconfig.XXXXXX) || return 1
+    chmod 600 "$_tmp"
+    cat > "$_tmp" <<EOF
+{
+  "auths": {
+    "$REG_DOCKER_PRIVATE": {"auth": "$_b64"},
+    "$REG_DOCKER_SANDBOX": {"auth": "$_b64"},
+    "$REG_CONTAINER":      {"auth": "$_b64"}
+  }
+}
+EOF
+
+    # Step 3: hand the file to kubectl — create the canonical name.
+    kubectl -n "$NAMESPACE" create secret generic "$REG_SECRET" \
+        --type=kubernetes.io/dockerconfigjson \
+        --from-file=.dockerconfigjson="$_tmp" \
+        --dry-run=client -o yaml | kubectl apply -f -
+
+    # Step 3b: create a hostname-named alias of the same secret.
+    # MODIFIED: This now points to container.repository.cloudera.com/awc
+    kubectl -n "$NAMESPACE" create secret generic "$REG_CONTAINER" \
+        --type=kubernetes.io/dockerconfigjson \
+        --from-file=.dockerconfigjson="$_tmp" \
+        --dry-run=client -o yaml | kubectl apply -f -
+
+    # Step 4: shred the tempfile and clear the in-memory base64.
+    shred -u "$_tmp" 2>/dev/null || rm -f "$_tmp"
+    unset _b64
+    echo
+}
+
+# Create the per-student AWS credentials secret used by external-dns.
+create_route_secret() {
+    require_env_vars || return 1
+    local _n="${STUDENT_NUMBER:-33}"
+    local _secret="student${_n}-route53-creds"
+    local _key_id_var="STUDENT${_n}_ACCESS_KEY_ID"
+    local _key_sk_var="STUDENT${_n}_SECRET_ACCESS_KEY"
+    local _key_id _key_sk
+    _key_id=$(printenv "$_key_id_var")
+    _key_sk=$(printenv "$_key_sk_var")
+
+    echo "── Secret: $_secret in $NAMESPACE ──"
+    kubectl -n "$NAMESPACE" create secret generic "$_secret" \
+        --from-literal=aws-access-key-id="$_key_id" \
+        --from-literal=aws-secret-access-key="$_key_sk" \
+        --dry-run=client -o yaml | kubectl apply -f -
+    unset _key_id _key_sk
+
+    # Annotate for Reflector auto-mirroring into external-dns namespace.
+    # --overwrite so re-running --route on an existing secret updates the
+    # annotations rather than erroring on "already exists".
+    kubectl -n "$NAMESPACE" annotate secret "$_secret" \
+        reflector.v1.k8s.emberstack.com/reflection-allowed=true \
+        reflector.v1.k8s.emberstack.com/reflection-auto-enabled=true \
+        reflector.v1.k8s.emberstack.com/reflection-auto-namespaces=external-dns \
+        --overwrite >/dev/null
+    echo
+}
+
+# Create the robot user secret (CCF API credentials). Requires CCF_PROJECT_ID,
+# CCF_ACCESS_KEY, CCF_SECRET_KEY in the environment.
+# CORRECTED per official docs - matches exact kubectl command format
+create_robot_secret() {
+    require_env_vars || return 1
+    echo "── Secret: $CCF_SECRET in $NAMESPACE ──"
+    echo "   Using official documentation format"
+    kubectl -n "$NAMESPACE" create secret generic "$CCF_SECRET" \
+        --from-literal=MARKETPLACE_REGISTRIES="$AWC_MARKETPLACE_REGISTRIES" \
+        --from-literal=MARKETPLACE_SYNC_INTERVAL="$AWC_MARKETPLACE_SYNC_INTERVAL" \
+        --from-literal=TAIKUN_API_HOST="$CCF_API_HOST" \
+        --from-literal=TAIKUN_PROJECT_ID="$CCF_PROJECT_ID" \
+        --from-literal=TAIKUN_ACCESS_KEY="$CCF_ACCESS_KEY" \
+        --from-literal=TAIKUN_SECRET_KEY="$CCF_SECRET_KEY" \
+        --from-literal=TAIKUN_ACCOUNT_NAME="$CCF_ACCOUNT_NAME" \
+        --dry-run=client -o yaml | kubectl apply -f -
+    echo
+}
+
+# Create the LDAP bootstrap-admin secret.
+create_ldap_secret() {
+    require_env_vars || return 1
+    echo "── Secret: $LDAP_SECRET in $NAMESPACE ──"
+    kubectl -n "$NAMESPACE" create secret generic "$LDAP_SECRET" \
+        --from-literal=username="$LDAP_USERNAME" \
+        --from-literal=password="$LDAP_PASSWORD" \
+        --dry-run=client -o yaml | kubectl apply -f -
+    echo
+}
+
+# Delete all four secrets from the awc-core namespace. Idempotent: uses
+# --ignore-not-found so a missing secret is a no-op, not an error. Does
+# NOT delete the namespace itself — re-run --robot/--registry/--route/--ldap
+# to recreate the secrets into the same namespace.
+delete_all_secrets() {
+    local _n="${STUDENT_NUMBER:-33}"
+    local _aws_secret="student${_n}-route53-creds"
+
+    if ! kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; then
+        echo "Namespace $NAMESPACE does not exist — nothing to delete."
+        return 0
+    fi
+
+    echo "── Deleting secrets from $NAMESPACE ──"
+    kubectl -n "$NAMESPACE" delete secret --ignore-not-found \
+        "$CCF_SECRET" \
+        "$REG_SECRET" \
+        "$REG_CONTAINER" \
+        "$_aws_secret" \
+        "$LDAP_SECRET"
+    echo
+    echo "Done. Namespace $NAMESPACE was kept — re-run --robot/--registry/--route/--ldap"
+    echo "to recreate the four secrets in it."
+}
+
+# =========================================================================
+# Check function
+# =========================================================================
+
+# Inspect one secret. Prints one line: OK or MISSING (plus type + data
+# key count when present). Returns 0 if present, 1 if missing.
+#   $1 = secret name
+#   $2 = expected type (for display only)
+check_secret() {
+    local _name="$1" _expected_type="$2"
+    local _actual_type _data_json _n_keys
+    _actual_type=$(kubectl -n "$NAMESPACE" get secret "$_name" \
+        -o jsonpath='{.type}' 2>/dev/null || true)
+    if [ -z "$_actual_type" ]; then
+        printf '  %-42s  MISSING\n' "$_name"
+        return 1
+    fi
+    _data_json=$(kubectl -n "$NAMESPACE" get secret "$_name" \
+        -o jsonpath='{.data}' 2>/dev/null || true)
+    _n_keys=$(printf '%s' "$_data_json" | tr ',' '\n' | grep -c ':' || true)
+    printf '  %-42s  OK  (type=%s, %d keys)\n' \
+        "$_name" "$_actual_type" "$_n_keys"
+    if [ "$_actual_type" != "$_expected_type" ]; then
+        printf '        ⚠ expected type %s, found %s\n' \
+            "$_expected_type" "$_actual_type"
+        return 1
+    fi
+    return 0
+}
+
+# Verify the namespace and all four secrets exist. Prints a summary and
+# returns 0 iff everything is present and typed as expected.
+check_all() {
+    local _n="${STUDENT_NUMBER:-33}"
+    local _aws_secret="student${_n}-route53-creds"
+    local _fail=0
+
+    echo "Namespace check:"
+    if kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; then
+        printf '  %-42s  OK\n' "$NAMESPACE"
+    else
+        printf '  %-42s  MISSING\n' "$NAMESPACE"
+        _fail=1
+    fi
+    echo
+
+    echo "Secrets check (in $NAMESPACE):"
+    check_secret "$REG_SECRET"     "kubernetes.io/dockerconfigjson"  || _fail=1
+    check_secret "$REG_CONTAINER"  "kubernetes.io/dockerconfigjson"  || _fail=1
+    check_secret "$_aws_secret"    "Opaque"                          || _fail=1
+    check_secret "$CCF_SECRET"     "Opaque"                          || _fail=1
+    check_secret "$LDAP_SECRET"    "Opaque"                          || _fail=1
+    echo
+
+    if [ "$_fail" = "0" ]; then
+        echo "All required resources present. Create Secrets complete — proceed to the next exercise."
+        return 0
+    else
+        echo "One or more required resources is missing or misconfigured." >&2
+        echo "Re-run the missing create step." >&2
+        return 1
+    fi
+}
+
+# =========================================================================
+# Cleanup
+# =========================================================================
+
+# Unset every helper function and helper variable this script defines so
+# the parent shell is not polluted after a source.
+cleanup() {
+    unset -f usage require_sourced require_env_vars verify_env
+    unset -f ask_student_number prompt_var print_intro
+    unset -f ask_aws_keys ask_taikun ask_paywall ask_ldap_credentials
+    unset -f print_summary
+    unset -f create_namespace create_route_secret create_robot_secret
+    unset -f create_registry_secret create_ldap_secret
+    unset -f delete_all_secrets
+    unset -f check_secret check_all
+    unset -f main
+    unset _AWC_SOURCED
+    unset NAMESPACE CCF_SECRET REG_SECRET LDAP_SECRET
+    unset AWC_MARKETPLACE_REGISTRIES AWC_MARKETPLACE_SYNC_INTERVAL
+    unset CCF_API_HOST CCF_ACCOUNT_NAME CCF_ORGANIZATION_ID
+    unset REG_CONTAINER REG_DOCKER_PRIVATE REG_DOCKER_SANDBOX
+    # cleanup unsets itself last.
+    unset -f cleanup
+}
+
+# =========================================================================
+# main — dispatcher on $1
+# =========================================================================
+main() {
+    local _was_sourced="${_AWC_SOURCED:-0}"
+    local _rc=0
+
+    case "${1:-}" in
+        "")
+            # Default: interactive env-var setup, must be sourced.
+            require_sourced "$_was_sourced"
+            ask_student_number
+            print_intro
+            ask_paywall
+            ask_aws_keys "$STUDENT_NUMBER"
+            ask_taikun
+            ask_ldap_credentials
+            print_summary "$STUDENT_NUMBER"
+            ;;
+        --verify-env)
+            verify_env
+            _rc=$?
+            ;;
+        --namespace)
+            create_namespace
+            _rc=$?
+            ;;
+        --registry)
+            create_registry_secret
+            _rc=$?
+            ;;
+        --route)
+            create_route_secret
+            _rc=$?
+            ;;
+        --robot)
+            create_robot_secret
+            _rc=$?
+            ;;
+        --ldap)
+            create_ldap_secret
+            _rc=$?
+            ;;
+        --check)
+            check_all
+            _rc=$?
+            ;;
+        --delete)
+            delete_all_secrets
+            _rc=$?
+            ;;
+        -h|--help)
+            usage
+            ;;
+        *)
+            echo "ERROR: unknown argument: $1" >&2
+            echo "       run with -h for usage" >&2
+            _rc=2
+            ;;
+    esac
+
+    cleanup
+    [ "$_was_sourced" = "1" ] && return "$_rc" || exit "$_rc"
+}
+
+# =========================================================================
+# Top-level orchestration
+# =========================================================================
+
+_AWC_SOURCED=0
+(return 0 2>/dev/null) && _AWC_SOURCED=1
+
+main "$@"

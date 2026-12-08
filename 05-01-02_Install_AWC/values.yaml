@@ -1,22 +1,20 @@
 preInstallCheckSingleConsole:
   enabled: false
 
-# Disable PSS labels pre-install job (kubectl image version doesn't exist)
-pssLabels:
-  enabled: false
-
- # Taikun substitutes it. Keep the quotes.
+# Taikun substitutes it. Keep the quotes.
 apiServerIp: "{{taikun_ingress}}"
+taikunSecret: awc-taikun-secrets
 
+# This can be removed after GA
 marketplace:
-  prereleaseLimit: 5
+  prereleaseLimit: 20 
   maxRegistries: 5
 
 global:
   registryCredsSecret: awc-console-registry-creds
   registries:
-    default: container.repository.cloudera.com
-    internal: container.repository.cloudera.com
+    default: container.repository.cloudera.com/awc
+    internal: container.repository.cloudera.com/awc
 
 dns:
   baseDomain: "a19881.test.cldr.work"
@@ -24,11 +22,10 @@ dns:
  # CHANGE: console = console.<consoleDomain>
   certManagerNamespace: ccf-cert-manager
   ccf:
-    dnsCredentialId: "255"
-    certificateProfileId: "450"
+    dnsCredentialId: "263"
+    certificateProfileId: "472"
     # these two bind only the WORKLOAD projects, not the console's
 
 features:
   enforceImageRegistries: true
 
-taikunSecret: awc-taikun-secrets

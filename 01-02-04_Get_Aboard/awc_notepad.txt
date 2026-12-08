@@ -37,11 +37,13 @@ CONFIGURE CSK CLUSTER
 CONFIGURE CLOUDERA REGISTRY
 Note: This Paywall License is only valid for 7 days after issue. You will have to 
 source an extended license for future use.
-* Container Registry: container.repository.cloudera.com
+* Container Registry: container.repository.cloudera.com/awc
 * Paywall User ID: f480e40c-fd16-445c-8c5a-761471537395
 * Paywall Password: 276e2605abf6
 curl -ku "f480e40c-fd16-445c-8c5a-761471537395:276e2605abf6" \
 https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
+
+oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
 
 CONFIGURE DEVELOPER REGISTRY
 Note: This registry can only be access on the VPN
@@ -60,20 +62,16 @@ CONFIGURE CLUSTER IP ADDRESSES
 * Worker02: XXX.XXX.XXX.XXX 
 * Worker03: XXX.XXX.XXX.XXX 
 
-CONFIGURE ANYWHERE CLOUD REPO 
-* oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
-
 CONFIGURE CATALOG PARAMETERS
 * preInstallCheckSingleConsole.enabled: true
-* global.registries.default: container.repository.cloudera.com 
-* global.registires.interal: container.repository.cloudera.com
+* global.registries.default: container.repository.cloudera.com/awc
+* global.registires.interal: container.repository.cloudera.com/awc
 * global.registryCredsSecret: awc-console-registry-creds
 * dns.baseDomain: a19881.test.cldr.work
 * dns.consoleDomain: student<XX>.a19881.test.cldr.work
 * dnsCredentialId: "XXX" 
 * certificateProfileId: "XXX"
 * taikunSecret: awc-taikun-secrets
-
 
 CONFIGURE SECRETS
 * Namespace: awc-core
