@@ -8,7 +8,8 @@ student ID: student<XX>
 ⚠ WARNING — Use Your Own Student ID.  Wherever you see student<XX> substitute your own student number (e.g. student07-aws-cred). This exercise is written for student 33. Up to 24 students may be onboarding CCF in parallel against the same AWS account, and CCF cloud-credential names, private-repository names, robot-user names, and SSH key names are all globally unique per tenant. 
 
 CONFIGURE IAM USER LABELS
-* student<XX>-iam
+* name: student<XX>-iam
+* owner: wdailey@cloudera.com
 * ccf.cloudera.com/org = eng-ai-prod-enablement-dev
 * ccf.cloudera.com/org-id = 109
 * ccf.cloudera.com/project = student<XX>-awc-console
@@ -38,9 +39,9 @@ CONFIGURE CLOUDERA REGISTRY
 Note: This Paywall License is only valid for 7 days after issue. You will have to 
 source an extended license for future use.
 * Container Registry: container.repository.cloudera.com/awc
-* Paywall User ID: f480e40c-fd16-445c-8c5a-761471537395
-* Paywall Password: 276e2605abf6
-curl -ku "f480e40c-fd16-445c-8c5a-761471537395:276e2605abf6" \
+* Paywall User ID: 11dcf290-f022-4f22-a045-f9208c50d3c3 
+* Paywall Password: 4f33761d61b9 
+curl -ku "11dcf290-f022-4f22-a045-f9208c50d3c3:4f33761d61b9" \
 https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
 
 oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
