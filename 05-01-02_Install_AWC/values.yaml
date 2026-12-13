@@ -22,8 +22,8 @@ dns:
  # CHANGE: console = console.<consoleDomain>
   certManagerNamespace: ccf-cert-manager
   ccf:
-    dnsCredentialId: "263"
-    certificateProfileId: "472"
+    dnsCredentialId: "XXX"
+    certificateProfileId: "XXX"
     # these two bind only the WORKLOAD projects, not the console's
 
 features:
