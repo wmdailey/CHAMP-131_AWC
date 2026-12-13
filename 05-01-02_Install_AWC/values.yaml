@@ -18,7 +18,7 @@ global:
 
 dns:
   baseDomain: "a19881.test.cldr.work"
-  consoleDomain: "student33.a19881.test.cldr.work"
+  consoleDomain: "student<XX>.a19881.test.cldr.work"
  # CHANGE: console = console.<consoleDomain>
   certManagerNamespace: ccf-cert-manager
   ccf:
