@@ -42,7 +42,7 @@ source an extended license for future use.
 * Paywall User ID: 11dcf290-f022-4f22-a045-f9208c50d3c3 
 * Paywall Password: 4f33761d61b9 
 curl -ku "11dcf290-f022-4f22-a045-f9208c50d3c3:4f33761d61b9" \
-https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.421
+https://container.repository.cloudera.com/v2/awc/cloudera-helm/awc-core/anywhere-cloud/manifests/2.0.0-b.425
 
 oci://container.repository.cloudera.com/awc/cloudera-helm/awc-core/anywhere-cloud
 
